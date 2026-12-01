@@ -19,13 +19,28 @@ class ApiAndFirebaseService {
   final DatabaseReference _dbRef = FirebaseDatabase.instance.ref();
   final FirebaseMessaging _messaging = FirebaseMessaging.instance;
 
-  /// Đọc địa chỉ IP Server & Số điện thoại khẩn cấp đã lưu trong máy điện thoại
+  /// Đọc địa chỉ IP Server & Số điện thoại khẩn cấp (ưu tiên tự lấy IP Wi-Fi mới nhất từ Firebase)
   static Future<void> loadSettings() async {
     final prefs = await SharedPreferences.getInstance();
-    final savedUrl = prefs.getString(_prefServerUrlKey) ?? 'http://192.168.1.15:5000';
-    serverBaseUrl = (savedUrl == 'http://192.168.1.10:5000') ? 'http://192.168.1.15:5000' : savedUrl;
+    final savedUrl = prefs.getString(_prefServerUrlKey) ?? 'http://192.168.1.37:5000';
+    serverBaseUrl = savedUrl;
     final savedPhone = prefs.getString(_prefEmergencyPhoneKey) ?? '';
     emergencyPhone = (savedPhone == '115') ? '' : savedPhone;
+
+    // Tự động lấy địa chỉ IP Wi-Fi mới nhất do Laptop đẩy lên Firebase
+    try {
+      final snap = await FirebaseDatabase.instance
+          .ref('system_status/server_url')
+          .get()
+          .timeout(const Duration(seconds: 3));
+      final cloudUrl = snap.value?.toString().trim() ?? '';
+      if (cloudUrl.startsWith('http://') || cloudUrl.startsWith('https://')) {
+        serverBaseUrl = cloudUrl.endsWith('/') ? cloudUrl.substring(0, cloudUrl.length - 1) : cloudUrl;
+        await prefs.setString(_prefServerUrlKey, serverBaseUrl);
+      }
+    } catch (e) {
+      debugPrint('[AutoIP] Su dung IP luu cuc bo: $serverBaseUrl');
+    }
   }
 
   /// Lưu địa chỉ IP Server & Số điện thoại mới mà không cần tạo lại file APK

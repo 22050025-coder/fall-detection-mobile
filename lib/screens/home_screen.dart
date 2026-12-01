@@ -47,6 +47,11 @@ class _HomeScreenState extends State<HomeScreen> {
     _service.watchSystemStatus().listen((event) {
       final val = event.snapshot.value;
       if (val is Map && mounted) {
+        final cloudUrl = val['server_url']?.toString().trim() ?? '';
+        if ((cloudUrl.startsWith('http://') || cloudUrl.startsWith('https://')) &&
+            cloudUrl != ApiAndFirebaseService.serverBaseUrl) {
+          ApiAndFirebaseService.saveSettings(cloudUrl, ApiAndFirebaseService.emergencyPhone);
+        }
         setState(() {
           _isFallAlert = val['is_fall'] == true;
           _lastUpdate = val['last_update']?.toString() ?? 'Vừa xong';
