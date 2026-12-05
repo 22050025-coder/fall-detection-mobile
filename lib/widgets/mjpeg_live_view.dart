@@ -134,16 +134,23 @@ class _MjpegLiveViewState extends State<MjpegLiveView> {
             setState(() {
               _hasError = true;
               _isConnecting = false;
-              _errorText = 'Mất kết nối luồng Webcam';
+              _errorText = 'Đang kết nối lại luồng video...';
+            });
+            Future.delayed(const Duration(milliseconds: 1500), () {
+              if (mounted) {
+                _stopStream();
+                _startStream();
+              }
             });
           }
         },
         onDone: () {
-          if (mounted && _currentFrame == null) {
-            setState(() {
-              _hasError = true;
-              _isConnecting = false;
-              _errorText = 'Luồng Webcam đã đóng';
+          if (mounted) {
+            Future.delayed(const Duration(milliseconds: 800), () {
+              if (mounted) {
+                _stopStream();
+                _startStream();
+              }
             });
           }
         },
