@@ -47,6 +47,7 @@ class HistoryScreen extends StatelessWidget {
             itemBuilder: (context, index) {
               final ev = events[index];
               final imgUrl = ApiAndFirebaseService.resolveSnapshotUrl(ev.snapshotUrl);
+              final memBytes = ev.decodedImageBytes;
 
               return InkWell(
                 borderRadius: BorderRadius.circular(16),
@@ -67,20 +68,22 @@ class HistoryScreen extends StatelessWidget {
                       ClipRRect(
                         borderRadius: BorderRadius.circular(10),
                         child: Container(
-                          width: 68,
+                          width: 72,
                           height: 54,
                           color: const Color(0xFF0B0F19),
-                          child: imgUrl.isNotEmpty
-                              ? Image.network(
-                                  imgUrl,
-                                  fit: BoxFit.cover,
-                                  errorBuilder: (_, __, ___) => const Icon(
-                                    Icons.image_outlined,
-                                    color: Color(0xFF475569),
-                                    size: 22,
-                                  ),
-                                )
-                              : const Icon(Icons.videocam_outlined, color: Color(0xFF475569), size: 22),
+                          child: memBytes != null
+                              ? Image.memory(memBytes, fit: BoxFit.cover)
+                              : (imgUrl.isNotEmpty
+                                  ? Image.network(
+                                      imgUrl,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (_, __, ___) => const Icon(
+                                        Icons.image_outlined,
+                                        color: Color(0xFF475569),
+                                        size: 22,
+                                      ),
+                                    )
+                                  : const Icon(Icons.videocam_outlined, color: Color(0xFF475569), size: 22)),
                         ),
                       ),
                       const SizedBox(width: 12),

@@ -13,6 +13,7 @@ class EventDetailScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final String fullImageUrl = ApiAndFirebaseService.resolveSnapshotUrl(event.snapshotUrl);
+    final memBytes = event.decodedImageBytes;
     final ApiAndFirebaseService service = ApiAndFirebaseService();
 
     return Scaffold(
@@ -41,21 +42,23 @@ class EventDetailScreen extends StatelessWidget {
               ),
               child: ClipRRect(
                 borderRadius: BorderRadius.circular(19),
-                child: fullImageUrl.isNotEmpty
-                    ? Image.network(
-                        fullImageUrl,
-                        fit: BoxFit.contain,
-                        errorBuilder: (_, __, ___) => const Center(
-                          child: Text(
-                            'Ảnh lưu trên Laptop\n(Kết nối cùng Wi-Fi với Laptop để tải ảnh)',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
-                          ),
-                        ),
-                      )
-                    : const Center(
-                        child: Icon(Icons.image_not_supported_outlined, size: 42, color: Color(0xFF475569)),
-                      ),
+                child: memBytes != null
+                    ? Image.memory(memBytes, fit: BoxFit.contain)
+                    : (fullImageUrl.isNotEmpty
+                        ? Image.network(
+                            fullImageUrl,
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, __, ___) => const Center(
+                              child: Text(
+                                'Ảnh lưu trên Laptop\n(Kết nối cùng Wi-Fi với Laptop để tải ảnh)',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(color: Color(0xFF64748B), fontSize: 12.5),
+                              ),
+                            ),
+                          )
+                        : const Center(
+                            child: Icon(Icons.image_not_supported_outlined, size: 42, color: Color(0xFF475569)),
+                          )),
               ),
             ),
             const SizedBox(height: 16),
