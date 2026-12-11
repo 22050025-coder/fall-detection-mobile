@@ -1,12 +1,14 @@
 // -*- coding: utf-8 -*-
-// ỨNG DỤNG DI ĐỘNG FLUTTER NHẬN CẢNH BÁO TÉ NGÃ THỜI GIAN THỰC (TUẦN 8)
+// ỨNG DỤNG DI ĐỘNG FLUTTER NHẬN CẢNH BÁO TÉ NGÃ THỜI GIAN THỰC
 // ĐATN: Hệ thống phát hiện té ngã thời gian thực sử dụng MediaPipe và mạng LSTM
 // Sinh viên thực hiện: Huỳnh Minh Chiến - MSSV: 22050025
 
 import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'screens/login_screen.dart';
+import 'screens/home_screen.dart';
 
 /// Hàm xử lý thông báo đẩy (Push Notification) khi ứng dụng chạy nền hoặc tắt màn hình
 @pragma('vm:entry-point')
@@ -37,7 +39,23 @@ class FallDetectionMobileApp extends StatelessWidget {
         ),
         useMaterial3: true,
       ),
-      home: const LoginScreen(),
+      home: StreamBuilder<User?>(
+        stream: FirebaseAuth.instance.authStateChanges(),
+        builder: (context, snapshot) {
+          if (snapshot.connectionState == ConnectionState.waiting) {
+            return const Scaffold(
+              backgroundColor: Color(0xFF0B0F19),
+              body: Center(
+                child: CircularProgressIndicator(strokeWidth: 2.2),
+              ),
+            );
+          }
+          if (snapshot.hasData) {
+            return const HomeScreen();
+          }
+          return const LoginScreen();
+        },
+      ),
     );
   }
 }

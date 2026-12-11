@@ -1,9 +1,8 @@
 // -*- coding: utf-8 -*-
-// 1. MÀN HÌNH ĐĂNG NHẬP TỐI GIẢN HIỆN ĐẠI (Minimalist UI)
+// 1. MÀN HÌNH ĐĂNG NHẬP & ĐĂNG KÝ TÀI KHOẢN GIA ĐÌNH (Firebase Authentication)
 
 import 'package:flutter/material.dart';
-import '../services/api_and_firebase_service.dart';
-import 'home_screen.dart';
+import '../services/auth_service.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -13,63 +12,100 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  final TextEditingController _userController = TextEditingController(text: 'admin');
-  final TextEditingController _passController = TextEditingController(text: '123456');
-  final TextEditingController _serverController = TextEditingController();
-  final TextEditingController _phoneController = TextEditingController();
+  final AuthService _authService = AuthService();
+  final TextEditingController _nameController = TextEditingController();
+  final TextEditingController _emailController = TextEditingController();
+  final TextEditingController _passController = TextEditingController();
+  final TextEditingController _confirmPassController = TextEditingController();
+
+  bool _isRegisterMode = false;
   bool _isLoading = false;
-  bool _showAdvanced = true;
+  bool _obscurePass = true;
   String? _errorMsg;
 
   @override
-  void initState() {
-    super.initState();
-    _loadSavedSettings();
+  void dispose() {
+    _nameController.dispose();
+    _emailController.dispose();
+    _passController.dispose();
+    _confirmPassController.dispose();
+    super.dispose();
   }
 
-  Future<void> _loadSavedSettings() async {
-    await ApiAndFirebaseService.loadSettings();
-    setState(() {
-      _serverController.text = ApiAndFirebaseService.serverBaseUrl;
-      _phoneController.text = ApiAndFirebaseService.emergencyPhone;
-    });
-  }
+  Future<void> _submit() async {
+    final email = _emailController.text.trim();
+    final pass = _passController.text;
+    final name = _nameController.text.trim();
+    final confirmPass = _confirmPassController.text;
 
-  Future<void> _handleLogin() async {
+    if (email.isEmpty || pass.isEmpty) {
+      setState(() => _errorMsg = 'Vui lòng nhập đầy đủ Email và Mật khẩu.');
+      return;
+    }
+
+    if (_isRegisterMode) {
+      if (name.isEmpty) {
+        setState(() => _errorMsg = 'Vui lòng nhập tên thành viên gia đình.');
+        return;
+      }
+      if (pass.length < 6) {
+        setState(() => _errorMsg = 'Mật khẩu phải có ít nhất 6 ký tự.');
+        return;
+      }
+      if (pass != confirmPass) {
+        setState(() => _errorMsg = 'Mật khẩu nhập lại không khớp.');
+        return;
+      }
+    }
+
     setState(() {
       _isLoading = true;
       _errorMsg = null;
     });
 
-    final user = _userController.text.trim();
-    final pass = _passController.text.trim();
-    final srv = _serverController.text.trim();
-    final phone = _phoneController.text.trim();
-
-    if (user.isEmpty || pass.isEmpty) {
-      setState(() {
-        _isLoading = false;
-        _errorMsg = 'Vui lòng nhập tài khoản và mật khẩu';
-      });
-      return;
+    try {
+      if (_isRegisterMode) {
+        final profile = await _authService.register(
+          email: email,
+          password: pass,
+          displayName: name,
+        );
+        if (mounted) {
+          final roleText = profile.isAdmin ? 'Admin gia đình' : 'Thành viên';
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('Đăng ký thành công! Vai trò: $roleText')),
+          );
+        }
+      } else {
+        await _authService.login(email: email, password: pass);
+      }
+      // StreamBuilder trong main.dart sẽ tự động chuyển sang HomeScreen
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _errorMsg = e.toString().replaceFirst('Exception: ', '');
+        });
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _isLoading = false);
+      }
     }
-
-    await ApiAndFirebaseService.saveSettings(srv, phone);
-    if (!mounted) return;
-    setState(() => _isLoading = false);
-
-    Navigator.of(context).pushReplacement(
-      MaterialPageRoute(builder: (_) => const HomeScreen()),
-    );
   }
 
-  InputDecoration _minimalInput(String label, IconData icon, {String? hint}) {
+  InputDecoration _minimalInput(
+    String label,
+    IconData icon, {
+    String? hint,
+    Widget? suffixIcon,
+  }) {
     return InputDecoration(
       labelText: label,
       hintText: hint,
       hintStyle: const TextStyle(color: Color(0xFF475569), fontSize: 13),
       labelStyle: const TextStyle(color: Color(0xFF94A3B8), fontSize: 13.5),
       prefixIcon: Icon(icon, color: const Color(0xFF64748B), size: 20),
+      suffixIcon: suffixIcon,
       filled: true,
       fillColor: const Color(0xFF111827),
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -101,9 +137,15 @@ class _LoginScreenState extends State<LoginScreen> {
                   decoration: BoxDecoration(
                     color: const Color(0xFF1D4ED8).withOpacity(0.15),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFF3B82F6).withOpacity(0.35)),
+                    border: Border.all(
+                      color: const Color(0xFF3B82F6).withOpacity(0.35),
+                    ),
                   ),
-                  child: const Icon(Icons.shield_outlined, size: 32, color: Color(0xFF60A5FA)),
+                  child: const Icon(
+                    Icons.shield_outlined,
+                    size: 32,
+                    color: Color(0xFF60A5FA),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const Text(
@@ -117,10 +159,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
                 const SizedBox(height: 4),
                 const Text(
-                  'Giám sát & Cảnh báo té ngã thời gian thực',
+                  'Giám sát & Cảnh báo té ngã gia đình',
                   style: TextStyle(fontSize: 13, color: Color(0xFF64748B)),
                 ),
-                const SizedBox(height: 28),
+                const SizedBox(height: 24),
                 Container(
                   padding: const EdgeInsets.all(20),
                   decoration: BoxDecoration(
@@ -130,83 +172,152 @@ class _LoginScreenState extends State<LoginScreen> {
                   ),
                   child: Column(
                     children: [
+                      // Thanh chuyển chế độ Đăng nhập / Đăng ký
+                      Container(
+                        padding: const EdgeInsets.all(4),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF0B0F19),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _modeTab(
+                                label: 'Đăng nhập',
+                                active: !_isRegisterMode,
+                                onTap: () => setState(() {
+                                  _isRegisterMode = false;
+                                  _errorMsg = null;
+                                }),
+                              ),
+                            ),
+                            Expanded(
+                              child: _modeTab(
+                                label: 'Đăng ký',
+                                active: _isRegisterMode,
+                                onTap: () => setState(() {
+                                  _isRegisterMode = true;
+                                  _errorMsg = null;
+                                }),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+
+                      if (_isRegisterMode) ...[
+                        TextField(
+                          controller: _nameController,
+                          textCapitalization: TextCapitalization.words,
+                          style: const TextStyle(color: Colors.white, fontSize: 14),
+                          decoration: _minimalInput(
+                            'Tên thành viên',
+                            Icons.badge_outlined,
+                            hint: 'VD: Minh Chiến / Người thân',
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                      ],
+
                       TextField(
-                        controller: _userController,
+                        controller: _emailController,
+                        keyboardType: TextInputType.emailAddress,
                         style: const TextStyle(color: Colors.white, fontSize: 14),
-                        decoration: _minimalInput('Tài khoản', Icons.person_outline_rounded),
+                        decoration: _minimalInput(
+                          'Email',
+                          Icons.email_outlined,
+                          hint: 'ten@gmail.com',
+                        ),
                       ),
                       const SizedBox(height: 12),
+
                       TextField(
                         controller: _passController,
-                        obscureText: true,
+                        obscureText: _obscurePass,
                         style: const TextStyle(color: Colors.white, fontSize: 14),
-                        decoration: _minimalInput('Mật khẩu', Icons.lock_outline_rounded),
-                      ),
-                      const SizedBox(height: 8),
-                      InkWell(
-                        borderRadius: BorderRadius.circular(8),
-                        onTap: () => setState(() => _showAdvanced = !_showAdvanced),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              const Text(
-                                'Cấu hình kết nối & SĐT khẩn cấp',
-                                style: TextStyle(color: Color(0xFF94A3B8), fontSize: 12.5, fontWeight: FontWeight.w500),
-                              ),
-                              Icon(
-                                _showAdvanced ? Icons.keyboard_arrow_up : Icons.keyboard_arrow_down,
-                                color: const Color(0xFF64748B),
-                                size: 18,
-                              ),
-                            ],
+                        decoration: _minimalInput(
+                          'Mật khẩu',
+                          Icons.lock_outline_rounded,
+                          hint: 'Tối thiểu 6 ký tự',
+                          suffixIcon: IconButton(
+                            icon: Icon(
+                              _obscurePass
+                                  ? Icons.visibility_off_outlined
+                                  : Icons.visibility_outlined,
+                              color: const Color(0xFF64748B),
+                              size: 19,
+                            ),
+                            onPressed: () =>
+                                setState(() => _obscurePass = !_obscurePass),
                           ),
                         ),
                       ),
-                      if (_showAdvanced) ...[
-                        const SizedBox(height: 8),
-                        TextField(
-                          controller: _phoneController,
-                          keyboardType: TextInputType.phone,
-                          style: const TextStyle(color: Colors.white, fontSize: 14),
-                          decoration: _minimalInput(
-                            'SĐT người thân (Nhận SMS / Gọi)',
-                            Icons.phone_outlined,
-                            hint: 'VD: 0901234567',
-                          ),
-                        ),
+
+                      if (_isRegisterMode) ...[
                         const SizedBox(height: 12),
                         TextField(
-                          controller: _serverController,
+                          controller: _confirmPassController,
+                          obscureText: _obscurePass,
                           style: const TextStyle(color: Colors.white, fontSize: 14),
                           decoration: _minimalInput(
-                            'Địa chỉ IP Laptop (Flask Server)',
-                            Icons.wifi_tethering_rounded,
-                            hint: 'http://192.168.1.15:5000',
+                            'Nhập lại mật khẩu',
+                            Icons.lock_reset_rounded,
+                          ),
+                        ),
+                        const SizedBox(height: 10),
+                        const Text(
+                          'Tài khoản đăng ký đầu tiên tự động là Admin gia đình; các tài khoản sau là Thành viên.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            color: Color(0xFF64748B),
+                            fontSize: 11.5,
                           ),
                         ),
                       ],
+
                       if (_errorMsg != null) ...[
                         const SizedBox(height: 12),
-                        Text(_errorMsg!, style: const TextStyle(color: Color(0xFFF87171), fontSize: 12.5)),
+                        Text(
+                          _errorMsg!,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            color: Color(0xFFF87171),
+                            fontSize: 12.5,
+                          ),
+                        ),
                       ],
+
                       const SizedBox(height: 20),
                       SizedBox(
                         width: double.infinity,
                         height: 48,
                         child: ElevatedButton(
-                          onPressed: _isLoading ? null : _handleLogin,
+                          onPressed: _isLoading ? null : _submit,
                           style: ElevatedButton.styleFrom(
                             backgroundColor: const Color(0xFF2563EB),
                             foregroundColor: Colors.white,
                             elevation: 0,
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(14),
+                            ),
                           ),
-                          child: Text(
-                            _isLoading ? 'Đang kết nối...' : 'Đăng nhập',
-                            style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
-                          ),
+                          child: _isLoading
+                              ? const SizedBox(
+                                  width: 20,
+                                  height: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Colors.white,
+                                  ),
+                                )
+                              : Text(
+                                  _isRegisterMode ? 'Tạo tài khoản' : 'Đăng nhập',
+                                  style: const TextStyle(
+                                    fontSize: 15,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
                         ),
                       ),
                     ],
@@ -214,6 +325,33 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _modeTab({
+    required String label,
+    required bool active,
+    required VoidCallback onTap,
+  }) {
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 10),
+        decoration: BoxDecoration(
+          color: active ? const Color(0xFF2563EB) : Colors.transparent,
+          borderRadius: BorderRadius.circular(11),
+        ),
+        child: Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: active ? Colors.white : const Color(0xFF94A3B8),
+            fontSize: 13.5,
+            fontWeight: FontWeight.w600,
           ),
         ),
       ),

@@ -1,6 +1,7 @@
 // -*- coding: utf-8 -*-
 // Dịch vụ kết nối Firebase Realtime Database, FCM, Flask REST API & Gửi tin nhắn SMS/Gọi khẩn cấp
 
+import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
@@ -157,5 +158,71 @@ class ApiAndFirebaseService {
     if (path.isEmpty) return '';
     if (path.startsWith('http://') || path.startsWith('https://')) return path;
     return '$serverBaseUrl$path';
+  }
+
+  // =============================================================
+  // CÁC HÀM QUẢN TRỊ CHỈ DÀNH CHO TÀI KHOẢN ADMIN CỦA GIA ĐÌNH
+  // =============================================================
+
+  /// [Admin] Cập nhật địa chỉ IP Flask Server lên Firebase để cả gia đình tự đồng bộ
+  Future<bool> updateServerUrlOnCloud(String newUrl) async {
+    String cleaned = newUrl.trim();
+    if (cleaned.endsWith('/')) {
+      cleaned = cleaned.substring(0, cleaned.length - 1);
+    }
+    if (!cleaned.startsWith('http://') && !cleaned.startsWith('https://')) {
+      return false;
+    }
+    try {
+      await _dbRef.child('system_status').update({
+        'server_url': cleaned,
+        'server_online_at': DateTime.now().toIso8601String(),
+      });
+      await saveSettings(cleaned, emergencyPhone);
+      return true;
+    } catch (e) {
+      debugPrint('[Admin] Loi cap nhat server_url len Firebase: $e');
+      return false;
+    }
+  }
+
+  /// [Admin] Đổi nguồn Camera (0: Laptop, 1: Webcam USB) trực tiếp trên Flask Server
+  Future<bool> switchCamera(int camIndex) async {
+    try {
+      final res = await http
+          .post(
+            Uri.parse('$serverBaseUrl/api/set_source'),
+            headers: {'Content-Type': 'application/json'},
+            body: jsonEncode({'type': 'webcam', 'cam_index': camIndex}),
+          )
+          .timeout(const Duration(seconds: 5));
+      return res.statusCode == 200;
+    } catch (e) {
+      debugPrint('[Admin] Loi doi Camera qua Flask API: $e');
+      return false;
+    }
+  }
+
+  /// [Admin] Xóa 1 sự kiện té ngã khỏi lịch sử Firebase Realtime Database
+  Future<bool> deleteFallEvent(String eventId) async {
+    if (eventId.trim().isEmpty) return false;
+    try {
+      await _dbRef.child('fall_events').child(eventId).remove();
+      return true;
+    } catch (e) {
+      debugPrint('[Admin] Loi xoa su kien $eventId: $e');
+      return false;
+    }
+  }
+
+  /// [Admin] Xóa toàn bộ lịch sử sự kiện té ngã trên Firebase Realtime Database
+  Future<bool> clearAllFallEvents() async {
+    try {
+      await _dbRef.child('fall_events').remove();
+      return true;
+    } catch (e) {
+      debugPrint('[Admin] Loi xoa toan bo lich su: $e');
+      return false;
+    }
   }
 }
