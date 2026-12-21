@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_database/firebase_database.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -131,6 +132,23 @@ class ApiAndFirebaseService {
     });
   }
 
+  /// Tạo Header xác thực chứa Firebase ID Token (JWT) khi gọi REST API trên Flask Server
+  Future<Map<String, String>> _buildAuthHeaders({bool jsonBody = false}) async {
+    final headers = <String, String>{};
+    if (jsonBody) {
+      headers['Content-Type'] = 'application/json';
+    }
+    try {
+      final token = await FirebaseAuth.instance.currentUser?.getIdToken();
+      if (token != null && token.isNotEmpty) {
+        headers['Authorization'] = 'Bearer $token';
+      }
+    } catch (e) {
+      debugPrint('[AuthHeader] Không lấy được Firebase ID Token: $e');
+    }
+    return headers;
+  }
+
   /// Xác nhận an toàn và tắt còi báo động (đồng bộ cả Flask Server & Firebase)
   Future<bool> acknowledgeAlarm() async {
     try {
@@ -143,8 +161,9 @@ class ApiAndFirebaseService {
     }
 
     try {
+      final headers = await _buildAuthHeaders();
       final res = await http
-          .post(Uri.parse('$serverBaseUrl/api/ack_alarm'))
+          .post(Uri.parse('$serverBaseUrl/api/ack_alarm'), headers: headers)
           .timeout(const Duration(seconds: 4));
       return res.statusCode == 200;
     } catch (e) {
@@ -189,10 +208,11 @@ class ApiAndFirebaseService {
   /// [Admin] Đổi nguồn Camera (0: Laptop, 1: Webcam USB) trực tiếp trên Flask Server
   Future<bool> switchCamera(int camIndex) async {
     try {
+      final headers = await _buildAuthHeaders(jsonBody: true);
       final res = await http
           .post(
             Uri.parse('$serverBaseUrl/api/set_source'),
-            headers: {'Content-Type': 'application/json'},
+            headers: headers,
             body: jsonEncode({'type': 'webcam', 'cam_index': camIndex}),
           )
           .timeout(const Duration(seconds: 5));
