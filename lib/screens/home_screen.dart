@@ -27,6 +27,9 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isFallAlert = false;
   String _lastUpdate = 'Đang đồng bộ';
   FamilyUserProfile? _profile;
+  bool _statusInitialized = false;
+  String _lastAlertEventId = '';
+  bool _isSheetOpen = false;
 
   bool get _isAdmin => _profile?.isAdmin ?? false;
 
@@ -73,6 +76,10 @@ class _HomeScreenState extends State<HomeScreen> {
     _service.initFCMNotifications(
       onForegroundMessage: (RemoteMessage msg) {
         if (!mounted) return;
+        final evId = msg.data['event_id']?.toString() ?? '';
+        if (evId.isNotEmpty) {
+          _lastAlertEventId = evId;
+        }
         setState(() => _isFallAlert = true);
         _showEmergencySheet(
           title: msg.notification?.title ?? 'Phát hiện té ngã khẩn cấp!',
@@ -97,10 +104,34 @@ class _HomeScreenState extends State<HomeScreen> {
             ApiAndFirebaseService.emergencyPhone,
           );
         }
+        final isFallNow = val['is_fall'] == true;
+        final latestEventId = val['last_event_id']?.toString().trim() ?? '';
+        final latestTime = val['last_update']?.toString() ?? 'Vừa xong';
+
         setState(() {
-          _isFallAlert = val['is_fall'] == true;
-          _lastUpdate = val['last_update']?.toString() ?? 'Vừa xong';
+          _isFallAlert = isFallNow;
+          _lastUpdate = latestTime;
         });
+
+        // Dự phòng lớp 2 qua RTDB: nếu đang mở app mà FCM đến chậm, tự bật hộp thoại ngay khi có event_id mới
+        if (!_statusInitialized) {
+          _statusInitialized = true;
+          _lastAlertEventId = latestEventId;
+        } else if (isFallNow &&
+            latestEventId.isNotEmpty &&
+            latestEventId != _lastAlertEventId) {
+          _lastAlertEventId = latestEventId;
+          _showEmergencySheet(
+            title: 'CANH BAO KHAN CAP: PHAT HIEN TE NGA!',
+            body: 'Hệ thống ghi nhận sự cố té ngã lúc $latestTime.',
+            data: {
+              'event_id': latestEventId,
+              'action': 'fall',
+              'confidence': '0.95',
+              'timestamp': latestTime,
+            },
+          );
+        }
       }
     });
   }
@@ -421,6 +452,8 @@ class _HomeScreenState extends State<HomeScreen> {
     required String body,
     required Map<String, dynamic> data,
   }) {
+    if (_isSheetOpen || !mounted) return;
+    _isSheetOpen = true;
     showModalBottomSheet(
       context: context,
       backgroundColor: const Color(0xFF151C2C),
@@ -512,7 +545,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ],
         ),
       ),
-    );
+    ).whenComplete(() => _isSheetOpen = false);
   }
 
   @override
