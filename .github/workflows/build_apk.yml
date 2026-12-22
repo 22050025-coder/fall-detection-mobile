@@ -84,35 +84,37 @@ jobs:
           for kt_path in Path("android").rglob("MainActivity.kt"):
               orig = kt_path.read_text()
               pkg_line = next((ln for ln in orig.splitlines() if ln.strip().startswith("package ")), "package com.bdu.fall_detection_app")
-              kt_code = f"""{pkg_line}
-
-import android.app.Notification
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.os.Build
-import android.os.Bundle
-import io.flutter.embedding.android.FlutterActivity
-
-class MainActivity : FlutterActivity() {{
-    override fun onCreate(savedInstanceState: Bundle?) {{
-        super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {{
-            val channel = NotificationChannel(
-                "fall_alerts_channel",
-                "Cảnh báo té ngã khẩn cấp",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {{
-                description = "Thông báo khẩn cấp khi hệ thống AI phát hiện té ngã"
-                enableVibration(true)
-                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
-            }}
-            val manager = getSystemService(NotificationManager::class.java)
-            manager?.createNotificationChannel(channel)
-        }}
-    }}
-}}
-"""
-              kt_path.write_text(kt_code)
+              kt_lines = [
+                  pkg_line,
+                  "",
+                  "import android.app.Notification",
+                  "import android.app.NotificationChannel",
+                  "import android.app.NotificationManager",
+                  "import android.os.Build",
+                  "import android.os.Bundle",
+                  "import io.flutter.embedding.android.FlutterActivity",
+                  "",
+                  "class MainActivity : FlutterActivity() {",
+                  "    override fun onCreate(savedInstanceState: Bundle?) {",
+                  "        super.onCreate(savedInstanceState)",
+                  "        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {",
+                  "            val channel = NotificationChannel(",
+                  '                "fall_alerts_channel",',
+                  '                "Canh bao te nga khan cap",',
+                  "                NotificationManager.IMPORTANCE_HIGH",
+                  "            ).apply {",
+                  '                description = "Thong bao khan cap khi he thong AI phat hien te nga"',
+                  "                enableVibration(true)",
+                  "                lockscreenVisibility = Notification.VISIBILITY_PUBLIC",
+                  "            }",
+                  "            val manager = getSystemService(NotificationManager::class.java)",
+                  "            manager?.createNotificationChannel(channel)",
+                  "        }",
+                  "    }",
+                  "}",
+                  "",
+              ]
+              kt_path.write_text("\n".join(kt_lines), encoding="utf-8")
               print(f"=== Updated {kt_path} with IMPORTANCE_HIGH NotificationChannel ===")
           EOF
 
